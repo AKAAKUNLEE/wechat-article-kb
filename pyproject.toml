@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wechat-article-kb"
+version = "1.0.0"
+description = "微信公众号文章 → 本地知识库 Markdown 归档工具（Skill / MCP / CLI 三形态）"
+readme = "README.md"
+requires-python = ">=3.8"
+license = { text = "MIT" }
+authors = [{ name = "AKUNLEE" }]
+keywords = ["wechat", "公众号", "markdown", "archive", "knowledge-base", "mcp"]
+dependencies = [
+    "requests>=2.25",
+]
+
+[project.optional-dependencies]
+mcp = ["mcp>=1.0"]
+
+[project.scripts]
+wxkb = "wechat_article_kb.cli:main"
+wxkb-mcp = "wechat_article_kb.server:main"
+
+[tool.setuptools.packages.find]
+include = ["wechat_article_kb*"]
