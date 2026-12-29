@@ -1,94 +1,37 @@
-# wechat-article-kb
+# wechat-article-kb — CodeBuddy / Agent Skill
 
-把微信公众号文章（`mp.weixin.qq.com/s/...`）抓取并归档为**保排版 Markdown + 本地化图片**的本地知识库工具。一套核心引擎，三种交付形态：
+让 AI Agent 在对话中直接把微信公众号文章抓取、研究、归档到本地知识库的技能定义。
 
-- **CLI** —— `wxkb` 命令行
-- **MCP server** —— 供 AI 客户端（CodeBuddy / Claude Desktop 等）调用
-- **Skill** —— CodeBuddy / 兼容技能的 Agent 直接加载使用
+> 本分支为 **Skill 形态**（`SKILL.md` + 共享核心 `core.py` + `cli.py`）。完整三形态（含独立 CLI / MCP server）见默认分支 `main`。
 
-> 分支说明：`main` 含全部代码；`cli` / `mcp` / `skill` 三个分支各自只保留对应交付物。
+## 安装为技能
 
-## 特性
-
-- 微信 UA 服务端直抓，零浏览器依赖；HTTP 被风控时自动无头浏览器（Chrome/Edge）`--dump-dom` 兜底。
-- **`content_noencode` 回退解析**：宣传/纯文本类文章 HTML 里没有现成 `#js_content`，正文以转义 JS 串存在——本工具自动反转义提取（刘润式长文与产品软文常见）。
-- 图片 mmbiz 直链永久本地化到 `assets/`，规避 CDN 时效与防盗链。
-- 按 `分类|公众号 / YYYY-MM / YYYYMMDD-标题.md` 自动归档，front matter 兼容 Obsidian/Typora。
-- 根目录 `INDEX.md` 总索引；同 URL 重复导入自动跳过（去重）。
-- 可选「研究笔记」注入归档文件，便于知识库沉淀。
-- 批量模式篇间隔防风控；不绕过登录/付费墙。
-
-## 安装
+把本分支内容放到技能目录（CodeBuddy 示例）：
 
 ```bash
-git clone https://github.com/AKAAKUNLEE/wechat-article-kb.git
-cd wechat-article-kb
-pip install -e .            # 得到 wxkb 命令
-pip install -e ".[mcp]"     # 额外安装 mcp，得到 wxkb-mcp 命令
+git clone -b skill https://github.com/AKAAKUNLEE/wechat-article-kb.git
+# 复制到 ~/.codebuddy/skills/wechat-article-kb/
+pip install -e .   # 安装后 Agent 可直接调用 wxkb 命令
 ```
 
-核心零硬依赖：未装 `requests` 时自动降级标准库 `urllib`。
+或在支持的客户端里用 `/wechat-article-kb <URL>` 触发。
 
-## CLI 用法
+## 这个 Skill 能做什么
 
-```bash
-# 归档单篇
-wxkb archive "https://mp.weixin.qq.com/s/XXXX" --save-local "D:/微信归档" --category "科技资讯" --json
+当用户给出 `mp.weixin.qq.com/s/...` 链接并要求「研究一下 / 分类 / 导入本地知识库 / 导出 Markdown」时，Agent 按 `SKILL.md` 工作流：
 
-# 附加研究笔记
-wxkb archive "https://mp.weixin.qq.com/s/XXXX" --save-local "D:/微信归档" --notes "本文要点：……"
+1. **研究** —— 读正文，提炼文章性质、核心要点、与知识库的相关性，写成一段笔记；
+2. **抓取归档** —— 调用 `wxkb archive` 生成保排版 Markdown（图片本地化、按 `分类/YYYY-MM` 归档、INDEX 去重），并把研究笔记注入文末；
+3. **反馈** —— 转述 `title / category / relative / images_localized / extract` 等关键字段。
 
-# 批量（每行一个 URL，篇间隔 3 秒防风控）
-wxkb batch --urls-file urls.txt --save-local "D:/微信归档" --interval 3
+## 触发条件
 
-# 环境自检
-wxkb doctor
-```
+用户给出一个或多个微信公众号文章 URL，并要求保存到本地 / 导出 Markdown / 归档 / 导入本地知识库 / 建文章库。
 
-## MCP 用法
+## 关键约束
 
-在 MCP 客户端配置里注册（CodeBuddy 示例，`~/.codebuddy/mcp.json`）：
+- 仅处理显式 URL，不能枚举公众号历史文章列表（无登录态 key）。
+- 批量 >10 篇用 `wxkb batch --interval 3` 防风控；命中验证页报错而非存垃圾。
+- 不绕过登录/付费墙；尊重版权，仅用于个人知识库。
 
-```json
-{
-  "mcpServers": {
-    "wechat-article-kb": {
-      "command": "python",
-      "args": ["-m", "wechat_article_kb.server"]
-    }
-  }
-}
-```
-
-暴露三个工具：
-
-| 工具 | 参数 | 作用 |
-|---|---|---|
-| `archive_wechat_article` | `url, save_local, category?, notes?, title?` | 抓取并归档，返回结构化 JSON |
-| `check_archived` | `url, save_local` | 查询链接是否已归档 |
-| `doctor` | —— | 运行环境自检 |
-
-## Skill 用法
-
-把仓库根目录（含 `SKILL.md`）放入 `~/.codebuddy/skills/wechat-article-kb/`，或在 Agent 里用 `/wechat-article-kb <URL>` 触发。详见 `SKILL.md`。
-
-## 输出结构
-
-```
-归档根/
-├── INDEX.md                     # 总索引（归档日期|公众号|标题|分类|文件|原文）
-└── 科技资讯/2026-11/
-    ├── 20261124-标题.md          # front matter + 正文 + 可选研究笔记
-    ├── 20261124-标题.html        # 原始 HTML 备份
-    └── assets/img_01.jpg ...     # 本地化图片
-```
-
-## 约束与合规
-
-- 仅抓取用户有权访问的公开文章，尊重版权，不用于二次分发。
-- 无法枚举公众号历史文章列表（无登录态 key），仅处理显式 URL。
-- 高频请求可能触发验证码，批量务必设置 `--interval`。
-
-## License
-
-MIT
+详见本目录 `SKILL.md` 完整工作流。MIT License.
